@@ -1,4 +1,4 @@
-name: build
+name: build Go-Mod Reborn PS4 PRX
 
 on:
   push:
@@ -117,3 +117,54 @@ jobs:
       with:
         name: hlsdk-${{ steps.extract_branch.outputs.branch }}-windows_x64
         path: dist64/${{ steps.extract_gamedir.outputs.gamedir }}
+name: Build 
+
+on:
+  push:
+    branches: [ master, main ]
+  workflow_dispatch:
+
+jobs:
+  build-ps4:
+    runs-on: ubuntu-latest
+    env:
+      OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies and OpenOrbis PS4 Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build clang lld wget unzip
+          sudo mkdir -p /opt/OpenOrbis
+          wget -q https://github.com -O /tmp/toolchain.tar.gz
+          sudo tar -xzf /tmp/toolchain.tar.gz -C /opt/OpenOrbis
+
+      - name: Configure CMake for PS4
+        run: |
+          cmake -B build-ps4 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/ps4.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DHLSDK_BUILD_SINGLEPLAYER=ON \
+            -DHLSDK_BUILD_MULTIPLAYER=ON
+
+      - name: Compile PRX binaries
+        run: |
+          cmake --build build-ps4 --config Release
+
+      - name: Gather compiled .prx files
+        run: |
+          mkdir -p release/cl_dlls release/dlls
+          find build-ps4 -name "*client*.prx" -exec cp {} release/cl_dlls/client.prx \;
+          find build-ps4 -name "*hl*.prx" -exec cp {} release/dlls/hl.prx \;
+          find build-ps4 -name "*.prx.sym" -exec cp {} release/ \;
+
+      - name: Upload PS4 Mod Binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: gomodrb-ps4-prx
+          path: release/
